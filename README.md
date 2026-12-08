@@ -58,7 +58,7 @@ Windows-подобный результат: ставит правильную �
 ### 1. Драйвер
 
 ```bash
-git clone <этот-репозиторий> gamerig
+git clone https://github.com/yakarton/driver-on-linux-rust-gtx-10xx.git gamerig
 cd gamerig
 chmod +x arch/install.sh
 sudo ./arch/install.sh
