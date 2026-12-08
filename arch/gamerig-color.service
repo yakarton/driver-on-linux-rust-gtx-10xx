@@ -1,0 +1,18 @@
+[Unit]
+Description=Применить цветовой профиль gamerig
+# Пользовательский юнит: запускается внутри графической сессии,
+# поэтому у него есть доступ к DISPLAY и XAUTHORITY.
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Профиль можно поменять здесь или переопределить через:
+#   systemctl --user edit gamerig-color.service
+ExecStart=/usr/local/bin/gamerig color apply windows
+# Не считаем ошибкой отсутствие X11 (например, чистый Wayland):
+SuccessExitStatus=0 1
+
+[Install]
+WantedBy=graphical-session.target

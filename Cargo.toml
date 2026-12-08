@@ -1,0 +1,19 @@
+[package]
+name = "gamerig"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+description = "Gaming launcher, profiler and diagnostic tool for NVIDIA Pascal (GTX 10xx) on Arch Linux"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+x11rb = { version = "0.13", features = ["randr"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

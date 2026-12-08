@@ -1,0 +1,55 @@
+# Конфигурация gamerig.
+#
+# Скопируйте этот файл в ~/.config/gamerig/profiles.toml
+# или выполните: gamerig profile init
+#
+# Все секции необязательны: встроенные профили (windows, vivid, warm,
+# default, competitive, movie) остаются доступны и дополняются вашими.
+
+[color.windows]
+# Нейтральный профиль = рабочий стол Windows с драйвером NVIDIA по умолчанию.
+gamma = 1.0
+contrast = 1.0
+brightness = 0.0
+temperature = 6500
+
+[color.vivid]
+# Чуть контрастнее и насыщеннее, для соревновательных игр.
+gamma = 0.95
+contrast = 1.06
+brightness = 0.0
+temperature = 6500
+digital_vibrance = 200
+
+[color.warm]
+# Тёплая белая точка для вечера/фильмов.
+gamma = 1.0
+temperature = 5000
+
+[profiles.default]
+# Базовый профиль: gamemode + нейтральный цвет.
+color = "windows"
+gamemode = true
+mangohud = false
+
+[profiles.competitive]
+color = "vivid"
+gamemode = true
+mangohud = true
+
+[profiles.competitive.env]
+DXVK_HUD = "fps"
+
+[profiles.movie]
+# Без gamemode: он не нужен видеоплееру и иногда мешает.
+color = "warm"
+gamemode = false
+mangohud = false
+
+# Пример собственного профиля для Steam-игры (запуск через gamerig run):
+#
+# [profiles.my-game]
+# color = "windows"
+# gamemode = true
+# mangohud = true
+# env = { DXVK_HUD = "fps,gpuload", PROTON_ENABLE_NVAPI = "1" }
