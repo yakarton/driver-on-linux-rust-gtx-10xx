@@ -32,7 +32,6 @@ BASE_URL="https://us.download.nvidia.com/XFree86/Linux-x86_64"
 RUN_FILE=""
 ASSUME_YES=0
 DRY_RUN=0
-FORCE=0
 UNINSTALL=0
 ALLOW_SECURE_BOOT=0
 
@@ -55,7 +54,6 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         -y|--yes)                 ASSUME_YES=1 ;;
         -n|--dry-run)             DRY_RUN=1 ;;
-        --force)                  FORCE=1 ;;
         --allow-secure-boot)      ALLOW_SECURE_BOOT=1 ;;
         --uninstall)              UNINSTALL=1 ;;
         --version)                shift; DRIVER_VERSION="${1:-}" ;;
@@ -94,6 +92,10 @@ if (( UNINSTALL )); then
         die "nvidia-uninstall не найден — драйвер .run не установлен"
     fi
     run rm -f /etc/modprobe.d/70-nvidia-gaming.conf
+    if [[ -f /etc/dkms/framework.conf ]] \
+       && grep -q '^# gamerig: MOK-подпись для DKMS$' /etc/dkms/framework.conf; then
+        run sed -i '/^# gamerig: MOK-подпись для DKMS$/,+2d' /etc/dkms/framework.conf
+    fi
     run update-initramfs -u -k all
     log "Готово. Вернуть драйвер Debian: sudo apt install nvidia-driver"
     exit 0
@@ -169,6 +171,12 @@ if (( ! DRY_RUN )); then
         || die "нет заголовков для ядра $(uname -r). Установите linux-headers-$(uname -r) и повторите."
 fi
 
+if ! dpkg --print-foreign-architectures | grep -qx i386; then
+    warn "архитектура i386 не включена — 32-битные библиотеки для Steam не соберутся."
+    warn "включите заранее: sudo dpkg --add-architecture i386"
+    warn "                 sudo apt update && sudo apt install libc6:i386"
+fi
+
 # --- Удаление apt-драйверов -------------------------------------------------
 
 mapfile -t OLD_PKGS < <(
@@ -214,18 +222,7 @@ done
 
 if (( ! DRY_RUN )) && lsmod | grep -Eq '^(nouveau|nvidia)'; then
     warn "модули nouveau/nvidia всё ещё загружены (их держит консоль/DRM)."
-    warn "Это нормально при первом запуске: nouveau отключится после перезагрузки."
-    if (( ! FORCE )); then
-        cat <<EOF
-
-Перезагрузитесь и запустите скрипт ещё раз — он продолжит с этого места:
-    sudo reboot
-    sudo $0$( (( ASSUME_YES )) && echo ' --yes' )
-
-Либо запустите с --force, если уверены, что установка пройдёт.
-EOF
-        exit 2
-    fi
+    warn "Это нормально: новый драйвер включится после перезагрузки."
 fi
 
 # --- Загрузка .run ----------------------------------------------------------
@@ -261,12 +258,22 @@ fi
 SIGN_ARGS=()
 MOK_KEY="/var/lib/shim-signed/mok/MOK.priv"
 MOK_CERT="/var/lib/shim-signed/mok/MOK.der"
+DKMS_CONF="/etc/dkms/framework.conf"
 if [[ -f "$MOK_KEY" && -f "$MOK_CERT" ]]; then
     log "Нашёл MOK-ключ Debian — модуль будет подписан"
     SIGN_ARGS=(
         "--module-signing-secret-key=$MOK_KEY"
         "--module-signing-public-key=$MOK_CERT"
     )
+    # Чтобы DKMS подписывал модуль и при будущих обновлениях ядра.
+    if (( ! DRY_RUN )) && [[ -f "$DKMS_CONF" ]] && ! grep -q '^mok_signing_key=' "$DKMS_CONF"; then
+        cat >>"$DKMS_CONF" <<EOF
+
+# gamerig: MOK-подпись для DKMS
+mok_signing_key="$MOK_KEY"
+mok_certificate="$MOK_CERT"
+EOF
+    fi
 fi
 
 log "Устанавливаю NVIDIA $DRIVER_VERSION с DKMS"
