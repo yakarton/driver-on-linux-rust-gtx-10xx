@@ -1,6 +1,6 @@
 # gamerig
 
-Игровой лаунчер, профилировщик и диагностика для NVIDIA на Arch Linux.
+Игровой лаунчер, профилировщик и диагностика для NVIDIA на Arch Linux и Debian.
 Основная цель — GTX 10xx (Pascal), но программа работает с любой NVIDIA,
 для которой есть драйвер.
 
@@ -35,12 +35,46 @@ Windows-подобный результат: ставит правильную �
 настраивает ядро и Proton, применяет цветокоррекцию уровня панели NVIDIA
 и подбирает окружение для каждой игры.
 
+## Самый свежий драйвер для GTX 1050
+
+GTX 1050 — это GP107 (Pascal). NVIDIA закрыла поддержку Pascal в ветке 590:
+в списке поддерживаемых карт 590.48.01 уже нет ни одного `1C8x`, а в
+580.196.11 все они есть (GTX 1050: `1C81`, `1C8D`, `1C91`, `1C92`).
+
+Поэтому «максимально свежий драйвер» для этой карты — **580.196.11**,
+и он же последний. Более новые 590/595/610 на GTX 1050 просто не встанут.
+
+| Где | Что доступно | Версия |
+|---|---|---|
+| NVIDIA (официальный `.run`) | ветка 580, максимум для Pascal | **580.196.11** |
+| Arch Linux, AUR | `nvidia-580xx-*` | **580.196.11** |
+| Debian 13 trixie, `apt` | `nvidia-driver` | 550.163.01 |
+| Debian 13 backports | `nvidia-driver` | 550.163.01~bpo13 |
+| Debian 12 bookworm | `nvidia-driver` | 535.x |
+| 590 / 595 / 610 | Pascal не поддерживается | — |
+
+Проверить самому:
+
+```bash
+# есть ли GTX 1050 в списке 580.196.11
+curl -s https://download.nvidia.com/XFree86/Linux-x86_64/580.196.11/README/supportedchips.html \
+  | grep -i "GTX 1050"
+
+# а в 590 её уже нет
+curl -s https://download.nvidia.com/XFree86/Linux-x86_64/590.48.01/README/supportedchips.html \
+  | grep -ci "GTX 1050"
+```
+
+На Arch скрипт `arch/install.sh` ставит ровно эту ветку из AUR.
+На Debian в репозитории 580 нет, поэтому `debian/install.sh` ставит
+официальный `.run` с DKMS.
+
 ## Что уже поддерживается
 
 | Возможность | Как реализовано |
 |---|---|
-| Драйвер для Pascal (GTX 1050 и др.) | `nvidia-580xx-dkms` из AUR — последняя ветка с Pascal |
-| Установка и миграция с обычного `nvidia` | `arch/install.sh` |
+| Драйвер для Pascal (GTX 1050 и др.) | Arch: `nvidia-580xx-dkms` из AUR; Debian: официальный `.run` 580.196.11 — последняя ветка с Pascal |
+| Установка и миграция с обычного `nvidia` | `arch/install.sh`, `debian/install.sh` |
 | KMS, Wayland, XWayland, HiDPI | `nvidia_drm.modeset=1 fbdev=1` |
 | 32-битные библиотеки для Steam | включает `[multilib]`, ставит `lib32-*` |
 | Гамма, контраст, яркость | XRandR gamma LUT по каждому CRTC |
@@ -55,7 +89,7 @@ Windows-подобный результат: ставит правильную �
 
 ## Установка
 
-### 1. Драйвер
+### Arch Linux (рекомендуется для игр)
 
 ```bash
 git clone https://github.com/yakarton/driver-on-linux-rust-gtx-10xx.git gamerig
@@ -74,6 +108,9 @@ sudo reboot
 Для AUR нужен `paru` или `yay`; если их нет, скрипт соберёт пакеты вручную
 через `makepkg` (потребуется `base-devel` и `git`).
 
+Ожидаемая версия для Pascal — **580.196.11** (AUR `nvidia-580xx-*`). Это
+последняя ветка, где GTX 1050 ещё поддерживается; в 590 и новее её уже нет.
+
 Флаги:
 
 ```bash
@@ -82,7 +119,55 @@ sudo ./arch/install.sh --dry-run    # показать план, ничего н
 sudo ./arch/install.sh --no-build   # не собирать gamerig
 ```
 
-### 2. Сборка gamerig вручную
+### Debian 13 (trixie): ветка 580 из официального `.run`
+
+В репозитории Debian ветки 580 нет (там 550.163.01), поэтому скрипт ставит
+официальный установщик NVIDIA 580.196.11 с DKMS. Это тот же бинарник
+драйвера, что и в AUR, просто упакованный иначе.
+
+```bash
+git clone https://github.com/yakarton/driver-on-linux-rust-gtx-10xx.git gamerig
+cd gamerig
+chmod +x debian/install.sh
+sudo ./debian/install.sh
+sudo reboot
+```
+
+Скрипт:
+
+* ставит `dkms`, `gcc`, `make` и заголовки текущего ядра;
+* убирает apt-пакеты NVIDIA, чтобы не смешивать их с `.run`;
+* отключает `nouveau`, обновляет initramfs;
+* качает `NVIDIA-Linux-x86_64-580.196.11.run`, проверяет архив (`--check`)
+  и ставит его с `--dkms` (модуль сам пересобирается при обновлении ядра);
+* подписывает модуль MOK-ключом Debian, если он найден;
+* кладёт `/etc/modprobe.d/70-nvidia-gaming.conf`.
+
+Флаги:
+
+```bash
+sudo ./debian/install.sh --yes                 # без подтверждений
+sudo ./debian/install.sh --dry-run             # показать план
+sudo ./debian/install.sh --version 580.196.11  # другая версия ветки 580
+sudo ./debian/install.sh --run-file ./NVIDIA-Linux-x86_64-580.196.11.run
+sudo ./debian/install.sh --allow-secure-boot   # ставить при включённом SB
+sudo ./debian/install.sh --uninstall           # удалить .run-драйвер
+```
+
+Важные ограничения Debian:
+
+* **Secure Boot.** Нужен подписанный модуль: либо выключите Secure Boot,
+  либо заранее зарегистрируйте MOK-ключ (`update-secureboot-policy --enroll-key`)
+  и запускайте с `--allow-secure-boot`.
+* **Ядро из backports.** Заголовки и драйвер должны быть от одного ядра.
+  Скрипт ставит `linux-headers-$(uname -r)`, но при ядре из backports
+  сначала обновите headers из того же репозитория.
+* **Первый запуск.** Если `nouveau` уже загружен и держит консоль, скрипт
+  попросит перезагрузиться и запустить его снова — это нормально.
+* **Wayland.** В 580 explicit sync есть, но `gamerig color` всё равно
+  работает только в X11 / XWayland. Для полного эффекта выбирайте сессию Xorg.
+
+### Сборка gamerig вручную
 
 ```bash
 cargo build --release
@@ -92,7 +177,7 @@ sudo install -Dm755 target/release/gamerig /usr/local/bin/gamerig
 Зависимости: Rust 1.74+, `x11rb` (X11), `nvidia-settings` для Digital Vibrance.
 На Linux X11-библиотеки подтягиваются пакетом `libxcb` (обычно уже есть).
 
-### 3. Проверка
+### Проверка
 
 ```bash
 gamerig doctor
@@ -190,6 +275,7 @@ systemctl --user enable --now gamerig-color.service
 ```
 
 Юнит лежит в `arch/gamerig-color.service` и по умолчанию применяет `windows`.
+На Debian скопируйте его в `~/.config/systemd/user/` вручную.
 Профиль меняется через `systemctl --user edit gamerig-color.service`.
 
 ## Профили запуска
@@ -265,11 +351,14 @@ gamerig/
 │   ├── launch.rs    запуск и Launch Options
 │   └── sys.rs       вспомогательные функции
 ├── examples/profiles.toml
-└── arch/
-    ├── install.sh
-    ├── setup-gtx1050.sh   # совместимость, вызывает install.sh
-    ├── 70-nvidia-gaming.conf
-    └── gamerig-color.service
+├── arch/
+│   ├── install.sh
+│   ├── setup-gtx1050.sh   # совместимость, вызывает install.sh
+│   ├── 70-nvidia-gaming.conf
+│   └── gamerig-color.service
+└── debian/
+    ├── install.sh        # официальный .run 580.196.11 + DKMS
+    └── setup-gtx1050.sh  # совместимость, вызывает install.sh
 ```
 
 ## Решение проблем
@@ -298,6 +387,32 @@ gamerig/
 Проверьте `nvidia-settings -q all | grep -i vibrance` и имя выхода
 (`xrandr --query`). Некоторые драйверы понимают только синтаксис
 `[gpu:0]/DigitalVibrance[DP-0]`.
+
+**Debian: после обновления ядра драйвер не загрузился.**
+```bash
+dkms status
+sudo dkms autoinstall
+sudo apt install linux-headers-$(uname -r)
+```
+Если ядро обновилось на мажорно новую ветку, DKMS может не собрать 580 —
+загрузитесь в старое ядро (GRUB → Advanced) и дождитесь патча NVIDIA.
+
+**Debian: `nvidia-smi` не работает, в `dmesg` ошибка про подпись модуля.**
+Включён Secure Boot. Либо выключите его, либо зарегистрируйте MOK:
+```bash
+sudo mokutil --sb-state
+sudo ./debian/install.sh --uninstall
+sudo update-secureboot-policy --enroll-key
+sudo reboot     # Enroll MOK -> Continue
+sudo ./debian/install.sh --allow-secure-boot
+```
+
+**Debian: хочу вернуться на драйвер из репозитория.**
+```bash
+sudo ./debian/install.sh --uninstall
+sudo apt install nvidia-driver
+sudo reboot
+```
 
 ## Лицензия
 

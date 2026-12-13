@@ -204,6 +204,16 @@ if (( ${#AUR_PKGS[@]} )); then
     fi
 fi
 
+# --- Проверка версии драйвера ----------------------------------------------
+
+if (( LEGACY )) && pacman -Qq nvidia-580xx-utils &>/dev/null; then
+    INSTALLED_DRIVER="$(pacman -Q nvidia-580xx-utils | awk '{print $2}')"
+    log "Установлен nvidia-580xx-utils $INSTALLED_DRIVER (ветка 580 — последняя с Pascal)"
+    if [[ "${INSTALLED_DRIVER%%-*}" != 580.* ]]; then
+        warn "ожидалась ветка 580.x, а установлена $INSTALLED_DRIVER — проверьте AUR"
+    fi
+fi
+
 # --- Конфигурация модулей ---------------------------------------------------
 
 log "Устанавливаю /etc/modprobe.d/70-nvidia-gaming.conf"
